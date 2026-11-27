@@ -1,6 +1,26 @@
-# Chaves virtuais do gateway, criadas automaticamente na subida (gateway/entrypoint.py).
-# `key` aceita "os.environ/NOME" para ler o valor do ambiente do gateway.
+# Chaves virtuais do gateway, criadas ou atualizadas automaticamente a cada subida do gateway
+# (gateway/entrypoint.py). `key` aceita "os.environ/NOME" para ler o valor do ambiente.
+# Valores de orçamento em US$ (ADR 0006 e ADR 0007).
 keys:
+  # Chave da aplicação: teto corporativo mensal (ADR 0007) e limite de requisições.
   - key: os.environ/GATEWAY_APP_KEY
     key_alias: helpdesk-app
     models: [helpdesk-classify, helpdesk-suggest, helpdesk-topics, helpdesk-extract]
+    max_budget: 50
+    budget_duration: 30d
+    rpm_limit: 600
+
+  # Chave de demonstração com orçamento minúsculo: a 1ª chamada passa e gasta mais que o
+  # orçamento; as seguintes são recusadas pelo gateway (roteiro de governança do README).
+  # O gasto volta a zero a cada subida do gateway, para o roteiro poder ser repetido.
+  - key: sk-demo-budget-0001
+    key_alias: demo-budget
+    models: [helpdesk-classify]
+    max_budget: 0.0001
+    spend: 0
+
+  # Chave de demonstração com limite de 2 requisições por minuto (roteiro de governança).
+  - key: sk-demo-rpm-0001
+    key_alias: demo-rpm
+    models: [helpdesk-classify]
+    rpm_limit: 2

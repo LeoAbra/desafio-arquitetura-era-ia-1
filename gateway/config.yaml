@@ -1,49 +1,93 @@
 # Configuração do AI Gateway (LiteLLM Proxy).
 #
-# A aplicação só conhece os nomes lógicos (model_name). Qual modelo físico, de qual
-# provider, com qual credencial, é decidido aqui. Trocar o modelo de uma capacidade:
-# editar `model` (e `api_base`/`api_key`, se mudar de provider) e reiniciar só o gateway:
-#   docker compose restart gateway
+# A aplicação só conhece os quatro nomes lógicos (helpdesk-classify, helpdesk-suggest,
+# helpdesk-topics, helpdesk-extract). Qual modelo físico, de qual provider e com qual
+# credencial atende cada um é decidido aqui (ADR 0002).
 #
-# Preços por token copiados de provider-fake/README.md (US$ por 1M tokens / 1.000.000):
-# sem eles o LiteLLM calcula custo zero e nenhum orçamento estoura.
+# TROCA DE MODELO: edite `model` (e `api_base`/`api_key`, se mudar de provider) da capacidade
+# e reinicie só o gateway:  docker compose restart gateway   (detalhes no README).
+#
+# Cada capacidade tem até três destinos (ADR 0004):
+#   <nome>           primário (modelo large)
+#   <nome>-fallback  fallback técnico: o large equivalente no OUTRO provider
+#   <nome>-weak      fallback com modelo fraco (mini), só onde o ADR decidiu que vale
+#
+# Preços por token copiados de provider-fake/README.md (US$ por 1M / 1.000.000): sem eles o
+# LiteLLM calcula custo zero e nenhum orçamento estoura (ADR 0006).
+#
+# Timeouts por destino (ADR 0005): `timeout` limita a chamada inteira sem streaming;
+# `stream_timeout` limita a espera pelo início do stream.
+
+x-openai: &openai
+  api_base: http://provider-fake:8090/openai/v1
+  api_key: os.environ/FAKE_OPENAI_KEY
+x-anthropic: &anthropic
+  api_base: http://provider-fake:8090/anthropic
+  api_key: os.environ/FAKE_ANTHROPIC_KEY
+x-price-gpt-large: &price-gpt-large
+  input_cost_per_token: 0.0000025
+  output_cost_per_token: 0.00001
+x-price-gpt-mini: &price-gpt-mini
+  input_cost_per_token: 0.00000015
+  output_cost_per_token: 0.0000006
+x-price-claude-large: &price-claude-large
+  input_cost_per_token: 0.000003
+  output_cost_per_token: 0.000015
+x-price-claude-mini: &price-claude-mini
+  input_cost_per_token: 0.0000008
+  output_cost_per_token: 0.000004
 
 model_list:
-  # F1 Classificar ticket
+  # ---------- F1 Classificar ticket (síncrono; F1 precisa responder em até 3 s) ----------
   - model_name: helpdesk-classify
-    litellm_params:
-      model: openai/gpt-fake-large
-      api_base: http://provider-fake:8090/openai/v1
-      api_key: os.environ/FAKE_OPENAI_KEY
-      input_cost_per_token: 0.0000025
-      output_cost_per_token: 0.00001
+    litellm_params: {model: openai/gpt-fake-large, <<: [*openai, *price-gpt-large], timeout: 4}
+  - model_name: helpdesk-classify-fallback
+    litellm_params: {model: anthropic/claude-fake-large, <<: [*anthropic, *price-claude-large], timeout: 4}
+  - model_name: helpdesk-classify-weak
+    litellm_params: {model: openai/gpt-fake-mini, <<: [*openai, *price-gpt-mini], timeout: 3}
 
-  # F2 Sugerir resposta
+  # ---------- F2 Sugerir resposta (streaming) ----------
   - model_name: helpdesk-suggest
-    litellm_params:
-      model: anthropic/claude-fake-large
-      api_base: http://provider-fake:8090/anthropic
-      api_key: os.environ/FAKE_ANTHROPIC_KEY
-      input_cost_per_token: 0.000003
-      output_cost_per_token: 0.000015
+    litellm_params: {model: anthropic/claude-fake-large, <<: [*anthropic, *price-claude-large], timeout: 60, stream_timeout: 4}
+  - model_name: helpdesk-suggest-fallback
+    litellm_params: {model: openai/gpt-fake-large, <<: [*openai, *price-gpt-large], timeout: 60, stream_timeout: 4}
+  - model_name: helpdesk-suggest-weak
+    litellm_params: {model: anthropic/claude-fake-mini, <<: [*anthropic, *price-claude-mini], timeout: 30, stream_timeout: 3}
 
-  # F3 Relatório de temas
+  # ---------- F3 Relatório de temas (assíncrono; um lote de 150 tickets leva ~10 s no large) ----------
   - model_name: helpdesk-topics
-    litellm_params:
-      model: anthropic/claude-fake-large
-      api_base: http://provider-fake:8090/anthropic
-      api_key: os.environ/FAKE_ANTHROPIC_KEY
-      input_cost_per_token: 0.000003
-      output_cost_per_token: 0.000015
+    litellm_params: {model: anthropic/claude-fake-large, <<: [*anthropic, *price-claude-large], timeout: 25}
+  - model_name: helpdesk-topics-fallback
+    litellm_params: {model: openai/gpt-fake-large, <<: [*openai, *price-gpt-large], timeout: 25}
+  - model_name: helpdesk-topics-weak
+    litellm_params: {model: anthropic/claude-fake-mini, <<: [*anthropic, *price-claude-mini], timeout: 10}
 
-  # F4 Extrair dados do pedido
+  # ---------- F4 Extrair dados do pedido (síncrono; SEM fallback com modelo fraco) ----------
   - model_name: helpdesk-extract
-    litellm_params:
-      model: openai/gpt-fake-large
-      api_base: http://provider-fake:8090/openai/v1
-      api_key: os.environ/FAKE_OPENAI_KEY
-      input_cost_per_token: 0.0000025
-      output_cost_per_token: 0.00001
+    litellm_params: {model: openai/gpt-fake-large, <<: [*openai, *price-gpt-large], timeout: 4}
+  - model_name: helpdesk-extract-fallback
+    litellm_params: {model: anthropic/claude-fake-large, <<: [*anthropic, *price-claude-large], timeout: 4}
+
+router_settings:
+  # Retry limitado, com backoff exponencial (0,5 s, 1 s ... + jitter; ou o Retry-After do
+  # provider), por destino. Timeout não é repetido no mesmo destino: vai direto ao fallback.
+  num_retries: 2
+  retry_policy:
+    InternalServerErrorRetries: 2
+    ServiceUnavailableErrorRetries: 2
+    RateLimitErrorRetries: 2
+    TimeoutErrorRetries: 0
+    BadRequestErrorRetries: 0
+    AuthenticationErrorRetries: 0
+    ContentPolicyViolationErrorRetries: 0
+  fallbacks:
+    - helpdesk-classify: [helpdesk-classify-fallback, helpdesk-classify-weak]
+    - helpdesk-suggest: [helpdesk-suggest-fallback, helpdesk-suggest-weak]
+    - helpdesk-topics: [helpdesk-topics-fallback, helpdesk-topics-weak]
+    - helpdesk-extract: [helpdesk-extract-fallback]
+  # Com um destino por grupo, cooldown só esconderia o destino e mudaria o número de
+  # tentativas de uma requisição para a outra; o comportamento precisa ser previsível.
+  disable_cooldowns: true
 
 litellm_settings:
   drop_params: true
