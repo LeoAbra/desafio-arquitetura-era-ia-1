@@ -3,15 +3,16 @@ import re
 
 from fastapi import HTTPException
 
-from . import config
 from .ports import LLMGateway
 from .schemas import OrderData, TicketInput
+
+CAPABILITY = "helpdesk-extract"
 
 ORDER_FORMAT = re.compile(r"^#\d{6}$")
 
 
 def extract(ticket: TicketInput, gateway: LLMGateway) -> OrderData:
-    text = gateway.complete(config.EXTRACTION_CAPABILITY, "extract", ticket.text)
+    text = gateway.complete(CAPABILITY, "extract", ticket.text)
     data = json.loads(text)
     order_number = data.get("order_number")
     if order_number is not None and not ORDER_FORMAT.match(order_number):

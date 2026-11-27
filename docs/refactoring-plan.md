@@ -90,4 +90,51 @@ O que o piloto mostrou:
 
 ## 6. Handoff para o agente de IA
 
-_(preenchido na execução)_
+Agente: Claude Code (Claude Opus 5.5). O piloto e as revisões foram conduzidos na sessão principal; a escala (seção 5 aplicada às quatro features, a `tickets` e ao adaptador) foi entregue a um subagente separado, sem acesso à conversa, só ao repositório e ao brief.
+
+### O que foi entregue ao agente
+
+Um brief fechado, com o objetivo, o que já estava feito e o critério de aceite:
+
+1. Ler `docs/refactoring-plan.md` (seções 2 a 5) e todo `app/helpdesk/`.
+2. Revisão 1: nenhuma feature importa `config`; a capacidade lógica vira constante `CAPABILITY` da feature; `MAX_OUTPUT_TOKENS`, `TICKETS_PER_CALL`, caminho do arquivo, URL e chave do gateway são injetados por `main.py`, o único que importa `config`.
+3. Inverter `tickets`: `ports.TicketSource(Protocol)` e `adapters/tickets.py` com `JsonlTicketSource(TicketSource)`; apagar `tickets.py`.
+4. Revisão 2: `GatewayClient` com `max_retries=0` e timeout explícito.
+5. Restrições: só `app/`; comportamento HTTP idêntico (rotas, status, corpos, mensagens de erro); nenhum nome físico ou chave; nada de imports só para mexer na métrica.
+6. Verificação obrigatória no fim: rebuild do `app`, `pytest tests/characterization -q` (17 passed) e `python metrics/coupling.py app/helpdesk agent-scale`, com as saídas no relatório. Sem commit.
+
+### Como testes e métrica decidiram
+
+O relatório do agente foi tratado como hipótese, não como prova. Na sessão principal:
+
+- **Revisão do diff**: as features só importam `ports` e `schemas`; `main` é o único que conhece `config` e `adapters.*`; a lógica do relatório e as mensagens de erro ficaram iguais. As decisões que o agente tomou sozinho (parâmetros de função em vez de classes; nome `source` do parâmetro) foram aceitas por serem as mais simples que cumprem o critério.
+- **Testes** (rodados de novo, com rebuild de todo o compose): `17 passed`. `git diff v1-coupled -- tests/characterization/` vazio.
+- **Métrica** (rodada de novo, `metrics/results/v2-decoupled.csv`), comparada item a item com a seção 3:
+
+| Critério | Resultado | Aceito? |
+|---|---|---|
+| 1. Zona de dor só com exceções declaradas | só `config` e `schemas` (as duas previstas na Revisão 1) | sim |
+| 2. Um componente chama o gateway, Ca=1 | `adapters.gateway`: Ca=1 (só `main`) | sim |
+| 3. Features com D ≤ 0,35, sem `adapters.*` | as quatro com I=0,67, A=0, D=0,33 | sim |
+| 4. D médio < 0,47 | 0,43 | sim |
+| 5. Suíte sem alteração | 17/17, diff vazio | sim |
+| 6. Greps e `/admin/calls` | greps vazios; mesmos `large` da v1 por feature | sim |
+
+Nada foi rejeitado nesta rodada. O ponto de rejeição combinado era objetivo: qualquer teste falhando, qualquer feature importando `config`/`adapters`, ou um componente novo na zona de dor sem ser `config`/`schemas`.
+
+## 7. Resultado na `v2-decoupled`
+
+| component | ca | ce | i | a | d |
+|---|---|---|---|---|---|
+| adapters.gateway | 1 | 1 | 0.50 | 0.00 | 0.50 |
+| adapters.tickets | 1 | 1 | 0.50 | 0.00 | 0.50 |
+| classification | 1 | 2 | 0.67 | 0.00 | 0.33 |
+| config | 1 | 0 | 0.00 | 0.00 | 1.00 (exceção declarada) |
+| extraction | 1 | 2 | 0.67 | 0.00 | 0.33 |
+| main | 0 | 8 | 1.00 | 0.00 | 0.00 |
+| ports | 6 | 0 | 0.00 | 1.00 | 0.00 |
+| report | 1 | 2 | 0.67 | 0.00 | 0.33 |
+| schemas | 5 | 0 | 0.00 | 0.00 | 1.00 (exceção declarada) |
+| suggestion | 1 | 2 | 0.67 | 0.00 | 0.33 |
+
+O que saiu de onde: `llm` (zona de dor) virou uma abstração estável (`ports`, na Main Sequence) e um detalhe instável com um único dependente (`adapters.gateway`); `config` perdeu 5 dependentes e todo o conteúdo volátil; as features deixaram de depender de concretos.
