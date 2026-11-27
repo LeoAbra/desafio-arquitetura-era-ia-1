@@ -1,16 +1,14 @@
 import os
 
-OPENAI_API_KEY = os.environ["FAKE_OPENAI_KEY"]
-ANTHROPIC_API_KEY = os.environ["FAKE_ANTHROPIC_KEY"]
+# A aplicação só conhece o gateway e a própria chave virtual.
+GATEWAY_URL = os.environ["GATEWAY_URL"]
+GATEWAY_API_KEY = os.environ["GATEWAY_API_KEY"]
 
-OPENAI_BASE_URL = "http://provider-fake:8090/openai/v1"
-ANTHROPIC_BASE_URL = "http://provider-fake:8090/anthropic"
-
-# A classificação e a extração rodam na OpenAI; a sugestão e o relatório, na Anthropic.
-CLASSIFICATION_MODEL = "gpt-fake-large"
-EXTRACTION_MODEL = "gpt-fake-large"
-SUGGESTION_MODEL = "claude-fake-large"
-REPORT_MODEL = "claude-fake-large"
+# Capacidades lógicas: o modelo físico por trás de cada uma é decidido no gateway.
+CLASSIFICATION_CAPABILITY = "helpdesk-classify"
+EXTRACTION_CAPABILITY = "helpdesk-extract"
+SUGGESTION_CAPABILITY = "helpdesk-suggest"
+REPORT_CAPABILITY = "helpdesk-topics"
 
 MAX_OUTPUT_TOKENS = 2000
 

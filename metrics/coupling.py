@@ -185,7 +185,7 @@ def write_svg(rows: list[dict], title: str, path: pathlib.Path) -> None:
     parts.append(f'<text x="{legend_x}" y="{line + 10}" fill="#dc3545">vermelho: zona de dor</text>')
     parts.append(f'<text x="{legend_x}" y="{line + 26}" fill="#555">(A &lt; 0,5, I &lt; 0,5 e D ≥ 0,5)</text>')
     parts.append("</svg>")
-    path.write_text("\n".join(parts) + "\n", encoding="utf-8")
+    path.write_text("\n".join(parts) + "\n", encoding="utf-8", newline="\n")
 
 
 def main() -> None:

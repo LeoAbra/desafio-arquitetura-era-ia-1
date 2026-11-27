@@ -1,0 +1,6 @@
+# Chaves virtuais do gateway, criadas automaticamente na subida (gateway/entrypoint.py).
+# `key` aceita "os.environ/NOME" para ler o valor do ambiente do gateway.
+keys:
+  - key: os.environ/GATEWAY_APP_KEY
+    key_alias: helpdesk-app
+    models: [helpdesk-classify, helpdesk-suggest, helpdesk-topics, helpdesk-extract]
