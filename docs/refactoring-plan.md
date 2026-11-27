@@ -138,3 +138,9 @@ Nada foi rejeitado nesta rodada. O ponto de rejeição combinado era objetivo: q
 | suggestion | 1 | 2 | 0.67 | 0.00 | 0.33 |
 
 O que saiu de onde: `llm` (zona de dor) virou uma abstração estável (`ports`, na Main Sequence) e um detalhe instável com um único dependente (`adapters.gateway`); `config` perdeu 5 dependentes e todo o conteúdo volátil; as features deixaram de depender de concretos.
+
+## 8. Depois da tag: a `main`
+
+A mudança de modo de execução (F2 streaming, F3 assíncrono) e a resiliência/governança no gateway entraram depois da `v2-decoupled`, com o mesmo método: testes (caracterização atualizada para o contrato novo, com os mesmos snapshots de conteúdo, e `tests/acceptance` para os cenários de falha) e métrica (`metrics/results/main.csv`).
+
+A estrutura nova seguiu o padrão validado no piloto: o estado das tarefas da F3 ficou atrás de uma porta (`ports.JobStore`, implementada por `adapters.jobs`) e a feature `report` continua dependendo só de `ports` e `schemas`. Resultado medido: mesmas exceções (`config`, `schemas`), `adapters.gateway` com Ca=1, features com D=0,33. Leitura completa no README (seção Métrica) e no ADR 0009.
